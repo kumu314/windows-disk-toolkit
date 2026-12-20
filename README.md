@@ -71,7 +71,7 @@ python -I scripts/diskctl.py state --base D:/projects
 python -I scripts/diskctl.py state --base D:/projects --json
 ```
 
-Measured on a real machine (2026-12-21): **3,763 files → 0.80 MB facts**, state digest **228 characters ≈ 114 tokens**, walk **3.3 s**, end-to-end latency from file creation to queryable fact **~38 s**.
+Measured on a real machine (2026-12-21): **3,763 files → 0.85 MB facts**, state digest **228 characters ≈ 114 tokens** (172 tokens with intent counts), walk **3.3 s**, end-to-end latency from file creation to queryable fact **~38 s**.
 
 ## Commands
 
@@ -117,7 +117,7 @@ This is the "ledger as a compiler" idea: file facts are derived from the filesys
 ## Honest limitations
 
 - **Pre-existing logs are not backfilled**: events recorded before `frn` was added (2026-12-21 in the original deployment) cannot be resolved to full paths.
-- **Deleted files have no path yet**: `facts_index.py` builds its FRN map from the *current* file tree, so a deleted file is absent from the map. The daemon still logs its name and FRN; a future `gone` merge can resolve it from a previous facts snapshot.
+- **Deleted-file tombstones need one prior snapshot**: `facts_index.py` builds its FRN map from the *current* file tree; a deleted file can only be resolved if the previous `facts.jsonl` already recorded its FRN. The first run after a deletion cannot reconstruct the path.
 - **USN journal capacity**: C: may keep only ~32 MB (a few hours of heavy churn). If the machine sleeps or the daemon is stopped, a rollover gap is possible. The daemon logs it; it cannot recover what the journal dropped.
 - **Facts index is a snapshot**: re-run it after changes; it is deterministic and cheap (sub-megabyte).
 - **This is not a backup tool**: it records that a file existed; it never stores file contents.
