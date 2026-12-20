@@ -99,6 +99,7 @@ def build_map():
                 if v:
                     m[v] = p
                 inv[p] = {
+                    'frn': v,
                     'size': st.st_size,
                     'mtime': time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(st.st_mtime)),
                     'is_dir': bool(getattr(st, 'st_file_attributes', 0) & 0x10),
@@ -123,13 +124,35 @@ def day_files():
             pass
     return out
 
+def load_prev():
+    out = {}
+    if not os.path.exists(OUT):
+        return out
+    try:
+        with open(OUT, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                frn = rec.get('frn')
+                if frn is not None:
+                    out[int(frn)] = rec
+    except OSError:
+        pass
+    return out
+
 def main():
     m, inv, walk_s = build_map()
+    prev_by_frn = load_prev()
     facts = {}
     if not CHANGED_ONLY:
         for p, meta in inv.items():
             facts[p] = dict({'path': p, 'ts': '', 'ev': '', 'name': os.path.basename(p)}, **meta)
-    rows = rows_with_frn = matched = 0
+    rows = rows_with_frn = matched = gone = 0
     older = 0
     uniq_frns = set()
     files = day_files()
@@ -156,6 +179,14 @@ def main():
                 uniq_frns.add(int(frn))
                 p = m.get(int(frn))
                 if not p:
+                    old = prev_by_frn.get(int(frn))
+                    ev = str(r.get('type', ''))
+                    if old and old.get('path') not in inv and ('delete' in ev or 'rename_old' in ev):
+                        path = old.get('path')
+                        if path:
+                            facts[path] = dict(old, ts=r.get('ts'), ev=ev, name=r.get('name'),
+                                               gone=True, gone_ts=r.get('ts'))
+                            gone += 1
                     continue
                 matched += 1
                 prev = facts.get(p) or {'path': p}
@@ -192,6 +223,7 @@ def main():
         'rows_with_frn': rows_with_frn, 'unique_frns_in_log': len(uniq_frns),
         'matched_events': matched,
         'older_logs_without_frn': older,
+        'gone_facts': sum(1 for rec in facts.values() if rec.get('gone')),
         'facts': len(facts), 'facts_bytes': size, 'out': OUT,
         'sha': DO_SHA,
     }, ensure_ascii=False))
