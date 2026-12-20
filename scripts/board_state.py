@@ -55,12 +55,14 @@ def main():
                 facts.append(json.loads(line))
             except Exception:
                 pass
-    agg = collections.defaultdict(lambda: {'n': 0, 'b': 0, 'last': '', 'chg': 0})
+    agg = collections.defaultdict(lambda: {'n': 0, 'b': 0, 'last': '', 'chg': 0, 'gone': 0})
     for r in facts:
         g = group_of(r.get('path', ''))
         a = agg[g]
         a['n'] += 1
         a['b'] += int(r.get('size') or 0)
+        if r.get('gone'):
+            a['gone'] += 1
         ts = str(r.get('ts') or '')
         if ts:
             a['chg'] += 1
@@ -69,14 +71,14 @@ def main():
     rows = sorted(agg.items(), key=lambda kv: -kv[1]['n'])[:MAX_GROUPS]
     if AS_JSON:
         print(json.dumps({'facts': len(facts), 'changed': sum(v['chg'] for _, v in rows), 'base': os.path.abspath(BASE),
-                          'groups': [{'group': g, 'files': v['n'], 'bytes': v['b'], 'changed': v['chg'], 'last': v['last']}
+                          'groups': [{'group': g, 'files': v['n'], 'bytes': v['b'], 'changed': v['chg'], 'gone': v['gone'], 'last': v['last']}
                                      for g, v in rows]}, ensure_ascii=False))
         return
     print('board state  facts=%d  changed=%d  base=%s' % (len(facts), sum(v['chg'] for _, v in rows), os.path.basename(os.path.abspath(BASE))))
     for g, v in rows:
         hhmm = v['last'][11:16] if len(v['last']) >= 16 else '-'
         kb = max(1, v['b'] // 1024)
-        print('%-14s %5d files %7d KB  chg %2d  last %s' % (g, v['n'], kb, v['chg'], hhmm))
+        print('%-14s %5d files %7d KB  chg %2d gone %2d  last %s' % (g, v['n'], kb, v['chg'], v['gone'], hhmm))
 
 if __name__ == '__main__':
     main()
