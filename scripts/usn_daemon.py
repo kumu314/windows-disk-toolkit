@@ -10,7 +10,7 @@ Default poll interval: 20 seconds.
 
 USN reason bits tracked:
   FILE_CREATE 0x100, RENAME_NEW_NAME 0x2000 -> 'create'/'rename_new'
-  FILE_DELETE 0x800, RENAME_OLD_NAME 0x4000 -> 'delete'/'rename_old'
+  FILE_DELETE 0x200, RENAME_OLD_NAME 0x1000 -> 'delete'/'rename_old'
 """
 import os, sys, json, time, subprocess, csv, datetime
 
@@ -24,8 +24,8 @@ VOLUMES = ('C', 'D')
 BITS = [
     (0x00000100, 'create'),
     (0x00002000, 'rename_new'),
-    (0x00000800, 'delete'),
-    (0x00004000, 'rename_old'),
+    (0x00000200, 'delete'),
+    (0x00001000, 'rename_old'),
 ]
 
 def run(cmd):
