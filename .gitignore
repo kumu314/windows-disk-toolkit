@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.diskctl/
+*.log
+*.jsonl
+.venv/
+venv/
+dist/
+build/

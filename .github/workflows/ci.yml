@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python
+        shell: pwsh
+        run: |
+          Get-ChildItem scripts/*.py | ForEach-Object { python -m py_compile $_.FullName }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: CLI help
+        run: python -I scripts/diskctl.py help
+      - name: Parse PowerShell
+        shell: pwsh
+        run: |
+          $errors = $null
+          Get-ChildItem scripts/*.ps1 | ForEach-Object {
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { throw "$($_.Name): $errors" }
+          }
+          Write-Host "PowerShell parse OK"
