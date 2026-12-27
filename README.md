@@ -82,6 +82,7 @@ Measured on a real machine (2026-12-21): **3,763 files → 0.85 MB facts**, stat
 | `diskctl.py cache <root> [topN]` | Cache-class directories → JSON | No |
 | `diskctl.py usn` | Query the daemon's daily JSONL | No |
 | `diskctl.py usn-roll` | NTFS-compress daily logs; move >7-day files to archive | No |
+| `diskctl.py usn-cold` | Lossless gzip cold archive (sha256-verified before removing original) | No |
 | `diskctl.py facts --roots ...` | Build the FRN→path facts index | No |
 | `diskctl.py state --base ...` | ≤200-token state digest | No |
 | `diskctl.py redline` | Red-line scan + risk classification + report | No |
