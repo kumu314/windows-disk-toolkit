@@ -118,8 +118,17 @@ def verify_manifest(directory, archive, manifest_path):
     details = []
     for name, meta in data.get('files', {}).items():
         p = os.path.join(directory, name)
-        if not os.path.isfile(p):
-            p = os.path.join(archive, name)
+        gz = os.path.join(archive, name + '.gz')
+        if not os.path.isfile(p) and os.path.isfile(gz):
+            try:
+                if sha(gzip.decompress(open(gz, 'rb').read())) == meta.get('sha256'):
+                    ok += 1
+                    continue
+            except Exception:
+                pass
+            changed += 1
+            details.append([name, 'cold_gz_mismatch'])
+            continue
         if not os.path.isfile(p):
             missing += 1
             details.append([name, 'missing'])
