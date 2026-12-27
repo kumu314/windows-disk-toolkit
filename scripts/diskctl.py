@@ -9,6 +9,7 @@ Subcommands (each maps to an existing script):
   cache <root> [topN]    cache-class dirs -> JSON                (find_cache_dirs.py)
   usn [query opts]       query the daemon's daily log            (usn_query.py)
   usn-roll [opts]        compress/archive USN daily logs         (usn_roll.py)
+  usn-cold [opts]        lossless gzip cold archive for daily logs (usn_cold_archive.py)
   facts [opts]           derive facts index from USN logs        (facts_index.py)
   state [opts]           compact state digest from facts         (board_state.py)
   redline [--threshold GB --days N --min-mb MB --roots LIST]     (redline_pipeline.sh)
@@ -92,6 +93,8 @@ def main():
         return run_py('usn_query.py', rest)
     if cmd == 'usn-roll':
         return run_py('usn_roll.py', rest)
+    if cmd == 'usn-cold':
+        return run_py('usn_cold_archive.py', rest)
     if cmd == 'facts':
         return run_py('facts_index.py', rest)
     if cmd == 'state':
