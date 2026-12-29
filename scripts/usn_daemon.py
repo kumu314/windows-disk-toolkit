@@ -65,10 +65,22 @@ def parse_csv(text):
         rows.append({
             'usn': usn, 'reason': reason,
             'is_dir': ('0x10' in attr.lower()) or (attr == '16'),
-            'name': parts[1], 'time': parts[5],
+            'name': parts[1], 'time': normalize_ts(parts[5]),
             'frn': frn, 'pfrn': pfrn,
         })
     return rows
+
+def normalize_ts(raw):
+    """fsutil CSV timestamp is 'YYYY/MM/DD HH:MM:SS' (zh-CN) or 'YYYY-MM-DD HH:MM:SS'.
+    Events carry the REAL event time, not the daemon write time."""
+    s = (raw or '').strip().strip('"')
+    if s:
+        for fmt in ('%Y/%m/%d %H:%M:%S', '%Y-%m-%d %H:%M:%S'):
+            try:
+                return time.strftime('%Y-%m-%d %H:%M:%S', time.strptime(s, fmt))
+            except ValueError:
+                pass
+    return time.strftime('%Y-%m-%d %H:%M:%S')
 
 def classify(reason):
     return [label for bit, label in BITS if reason & bit]
@@ -139,9 +151,8 @@ def main():
                         r = run(['fsutil', 'usn', 'readJournal', vol + ':', 'startUsn=%d' % start, 'csv'])
                 if r.returncode != 0:
                     note('%s readJournal ERROR rc=%d %s (first=%d next=%d)' % (vol, r.returncode, r.stderr[:120], first, nxt))
-                    if nxt and start < nxt:
-                        state[vol] = nxt
-                        save_state(state)
+                    # Do NOT advance the checkpoint on failure: jumping to nxt
+                    # skips the whole unread range and loses events silently.
                     continue
                 rows = parse_csv(r.stdout)
                 events = []
@@ -154,7 +165,7 @@ def main():
                     if not kinds:
                         continue
                     events.append({
-                        'ts': time.strftime('%Y-%m-%d %H:%M:%S'),
+                        'ts': row.get('time') or time.strftime('%Y-%m-%d %H:%M:%S'),
                         'vol': vol, 'type': '+'.join(kinds),
                         'name': row['name'], 'dir': row['is_dir'],
                         'usn': row['usn'], 'reason': hex(row['reason']),

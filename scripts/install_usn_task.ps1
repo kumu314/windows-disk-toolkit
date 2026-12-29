@@ -18,6 +18,11 @@ $LauncherBody = @"
 "@
 Set-Content -Path $Launcher -Value $LauncherBody -Encoding UTF8
 
+# USN journal sizing: 32MB holds roughly one day of activity on a busy machine.
+# 256MB gives ~7 days of headroom and survives a multi-day shutdown without gaps.
+Write-Host 'Note: for journal resizing, run: fsutil usn deletejournal /D C: (wait for error 1179), then fsutil usn createjournal C: m=268435456 a=33554432'
+Write-Host '      deletejournal is ASYNCHRONOUS - do not call createjournal immediately (error 1178).'
+
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
 }

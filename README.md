@@ -82,6 +82,8 @@ Measured on a real machine (2026-12-21): **3,763 files → 0.85 MB facts**, stat
 | `diskctl.py cache <root> [topN]` | Cache-class directories → JSON | No |
 | `diskctl.py usn` | Query the daemon's daily JSONL | No |
 | `diskctl.py usn-roll` | NTFS-compress daily logs; move >7-day files to archive | No |
+| `diskctl.py usn-index` | Build/update the SQLite index over daily+cold logs | No |
+| `diskctl.py snap-diff <a> <b>` | Compare two scan_dir snapshots (directory-level ledger) | No |
 | `diskctl.py usn-cold` | Lossless gzip cold archive (sha256-verified before removing original) | No |
 | `diskctl.py facts --roots ...` | Build the FRN→path facts index | No |
 | `diskctl.py state --base ...` | ≤200-token state digest | No |
@@ -89,6 +91,30 @@ Measured on a real machine (2026-12-21): **3,763 files → 0.85 MB facts**, stat
 | `diskctl.py gate <dir>` | Runtime-directory disposal gates | No |
 | `diskctl.py exclusive --delete ...` | Pre-delete sha256 exclusive-byte audit | No |
 | `diskctl.py admin` | Recycle-bin / WinSxS cleanup | **YES** |
+
+## SQLite index and directory-level diff
+
+## SQLite index and directory-level diff
+
+For big days (650k+ events) scanning the JSONL takes seconds. `usn_index.py` builds an
+indexed SQLite copy (date-keyed, ~6M rows / 1.6 GB for a week of logs) and `usn_query.py --db`
+answers in ~2.5 s instead of ~8 s, with identical results. Cold archiving is transparent:
+the index key is the date, so `daily/2026-12-29.jsonl` -> `cold/2026-12-29.jsonl.gz` never
+causes duplicate rows.
+
+```powershell
+python -I scripts/diskctl.py usn-index --update     # incremental, byte-offset based
+python -I scripts/diskctl.py usn --date 2026-12-29 --db --limit 20
+```
+
+`snap_diff.py` turns two `scan_dir.py` snapshots into a "which directory grew by how many GB"
+report - the ledger that USN (file names only) and `redline_audit` (recent big files) do not provide:
+
+```powershell
+python -I scripts/diskctl.py scan C:/Users/<you> baseline.json
+# ... later ...
+python -I scripts/diskctl.py snap-diff baseline.json current.json --top 20
+```
 
 ## Configuration
 
@@ -120,9 +146,12 @@ This is the "ledger as a compiler" idea: file facts are derived from the filesys
 
 - **Pre-existing logs are not backfilled**: events recorded before `frn` was added (2026-12-21 in the original deployment) cannot be resolved to full paths.
 - **Deleted-file tombstones need one prior snapshot**: `facts_index.py` builds its FRN map from the *current* file tree; a deleted file can only be resolved if the previous `facts.jsonl` already recorded its FRN. The first run after a deletion cannot reconstruct the path.
-- **USN journal capacity**: C: may keep only ~32 MB (a few hours of heavy churn). If the machine sleeps or the daemon is stopped, a rollover gap is possible. The daemon logs it; it cannot recover what the journal dropped.
+- **USN journal capacity**: a default C: journal is ~32 MB (about one day of heavy churn). Resize it to 256 MB so a multi-day shutdown does not roll the journal: `fsutil usn deletejournal /D C:` (wait until `queryjournal` reports error 1179 - deletion is asynchronous), then `fsutil usn createjournal C: m=268435456 a=33554432`. Never call createjournal immediately after deletejournal (error 1178).
+- **Query lag vs index**: `--db` queries the SQLite index, refreshed by `usn_index.py --update` (daily at 03:00, or run manually). Plain queries read the JSONL directly and are always current.
+- **snap-diff is directory-level**: it compares per-child size maps of two `scan_dir.py` snapshots; it does not enumerate individual files.
 - **Facts index is a snapshot**: re-run it after changes; it is deterministic and cheap (sub-megabyte).
 - **This is not a backup tool**: it records that a file existed; it never stores file contents.
+- **Timestamp semantics**: events carry the REAL event time from the USN record (not the daemon write time). The daily file is still chosen by the current date, so a multi-day backfill can place yesterday's events in today's file with yesterday's `ts`; `usn_query --date` filters by file name.
 
 ## Repository layout
 

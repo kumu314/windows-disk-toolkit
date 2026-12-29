@@ -15,7 +15,7 @@ accepted only if the pre-existing prefix is unchanged.
 --apply moves old files to the archive; it never deletes them.
 --write-manifest records logical sha256 of current files; --verify checks against it.
 """
-import os, sys, json, time, subprocess, argparse, hashlib
+import os, sys, json, time, subprocess, argparse, hashlib, gzip
 
 DISKCTL_HOME = os.environ.get('DISKCTL_HOME') or os.path.join(os.path.expanduser('~'), '.diskctl')
 DEFAULT_DIR = os.path.join(DISKCTL_HOME, 'usn', 'daily')
@@ -91,6 +91,10 @@ def compare_digests(before, after, directory):
             same += 1
         elif a['bytes'] > b['bytes'] and prefix_sha256(os.path.join(directory, name), b['bytes']) == b['sha256']:
             appended += 1
+        elif prefix_sha256(os.path.join(directory, name), b['bytes']) == b['sha256']:
+            # A live daemon can append/shift the file between the before/after
+            # digest reads while compact runs; intact prefix means no data loss.
+            appended += 1
         else:
             changed += 1
     return {'same': changed == 0 and missing == 0, 'same_files': same, 'appended_files': appended,
@@ -121,7 +125,7 @@ def verify_manifest(directory, archive, manifest_path):
         gz = os.path.join(archive, name + '.gz')
         if not os.path.isfile(p) and os.path.isfile(gz):
             try:
-                if sha(gzip.decompress(open(gz, 'rb').read())) == meta.get('sha256'):
+                if hashlib.sha256(gzip.decompress(open(gz, 'rb').read())).hexdigest() == meta.get('sha256'):
                     ok += 1
                     continue
             except Exception:

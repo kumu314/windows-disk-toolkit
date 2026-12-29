@@ -57,6 +57,7 @@ def walk(path, depth):
 total, children = walk(root, 0)
 result = {
     'root': root,
+    'taken_at': time.strftime('%Y-%m-%d %H:%M:%S %z'),
     'total_bytes': total,
     'total_gb': round(total / 1073741824, 3),
     'files': files,

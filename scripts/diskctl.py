@@ -6,8 +6,10 @@ Read-only unless a subcommand explicitly says otherwise. Never deletes on its ow
 Subcommands (each maps to an existing script):
   water                  disk headroom + RAM/pagefile            (scan_pagefile_ram.ps1)
   scan <root> [depth]    directory size tree -> JSON             (scan_dir.py)
+  snap-diff <a> <b>      compare two scan_dir snapshots           (snap_diff.py)
   cache <root> [topN]    cache-class dirs -> JSON                (find_cache_dirs.py)
   usn [query opts]       query the daemon's daily log            (usn_query.py)
+  usn-index [opts]       build/update the SQLite index           (usn_index.py)
   usn-roll [opts]        compress/archive USN daily logs         (usn_roll.py)
   usn-cold [opts]        lossless gzip cold archive for daily logs (usn_cold_archive.py)
   facts [opts]           derive facts index from USN logs        (facts_index.py)
@@ -91,6 +93,8 @@ def main():
         return run_py('find_cache_dirs.py', [root, out, topn])
     if cmd == 'usn':
         return run_py('usn_query.py', rest)
+    if cmd == 'usn-index':
+        return run_py('usn_index.py', rest)
     if cmd == 'usn-roll':
         return run_py('usn_roll.py', rest)
     if cmd == 'usn-cold':
