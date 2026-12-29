@@ -106,8 +106,8 @@ def ingest_jsonl(conn, path, src):
         if r.get('usn') is None:
             continue
         r['src'] = src
-        conn.execute('INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?)', _row(r))
-        n += 1
+        cur = conn.execute('INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?)', _row(r))
+        n += cur.rowcount
     # only advance past complete lines; a trailing partial line stays for next time
     last_nl = data.rfind(b'\n')
     consumed = offset + (last_nl + 1 if last_nl >= 0 else 0)
@@ -134,8 +134,8 @@ def ingest_gz(conn, path, src):
             if r.get('usn') is None:
                 continue
             r['src'] = src
-            conn.execute('INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?)', _row(r))
-            n += 1
+            cur = conn.execute('INSERT OR IGNORE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?)', _row(r))
+            n += cur.rowcount
     st = os.stat(path)
     conn.execute('INSERT INTO files(src,bytes,offset,mtime,complete) VALUES (?,?,?,?,?) '
                  'ON CONFLICT(src) DO UPDATE SET bytes=excluded.bytes, offset=excluded.offset, mtime=excluded.mtime, complete=excluded.complete',

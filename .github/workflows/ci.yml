@@ -28,3 +28,6 @@ jobs:
             if ($errors) { throw "$($_.Name): $errors" }
           }
           Write-Host "PowerShell parse OK"
+      - name: Runtime smoke (index / query / cold / snap-diff)
+        run: python -I scripts/smoke_test.py
+
