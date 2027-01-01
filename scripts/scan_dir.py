@@ -12,6 +12,11 @@ root = sys.argv[1]
 out = sys.argv[2]
 max_depth = int(sys.argv[3]) if len(sys.argv) > 3 else 2
 
+if max_depth < 0:
+    sys.exit('max_depth must be non-negative')
+if not os.path.isdir(root):
+    sys.exit('scan root is not a directory: %s' % root)
+
 REPARSE = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
 
 def is_reparse(entry):
@@ -27,10 +32,10 @@ skipped = 0
 files = 0
 
 def walk(path, depth):
-    """returns (total_bytes, {childname: size}) for this dir; records children at depth boundary."""
+    """Count the full subtree, but retain display rows only up to max_depth."""
     global errors, skipped, files
     total = 0
-    children = {}
+    children = []
     try:
         it = os.scandir(path)
     except OSError:
@@ -43,8 +48,12 @@ def walk(path, depth):
                     skipped += 1
                     continue
                 if e.is_dir(follow_symlinks=False):
-                    s, _ = walk(e.path, depth + 1)
-                    children[e.name] = s
+                    s, nested = walk(e.path, depth + 1)
+                    if depth < max_depth:
+                        row = {'name': e.name, 'gb': round(s / 1073741824, 3), 'bytes': s}
+                        if nested:
+                            row['children'] = nested
+                        children.append(row)
                     total += s
                 elif e.is_file(follow_symlinks=False):
                     sz = e.stat(follow_symlinks=False).st_size
@@ -52,6 +61,7 @@ def walk(path, depth):
                     files += 1
             except OSError:
                 errors += 1
+    children.sort(key=lambda row: (-row['bytes'], row['name']))
     return total, children
 
 total, children = walk(root, 0)
@@ -64,10 +74,7 @@ result = {
     'skipped_reparse': skipped,
     'errors': errors,
     'elapsed_s': round(time.time() - t0, 1),
-    'children': sorted(
-        [{'name': k, 'gb': round(v / 1073741824, 3), 'bytes': v} for k, v in children.items()],
-        key=lambda x: -x['bytes']
-    ),
+    'children': children,
 }
 with open(out, 'w', encoding='utf-8') as f:
     json.dump(result, f, ensure_ascii=False, indent=1)

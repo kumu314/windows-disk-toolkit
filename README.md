@@ -1,6 +1,6 @@
 # Windows Disk Toolkit
 
-**Read-only disk audit, red-line triage, and an NTFS USN-based "facts" index for Windows.**
+**Non-destructive disk audit, red-line triage, and an NTFS USN-based "facts" index for Windows.**
 
 This toolkit answers three questions without deleting anything:
 
@@ -8,13 +8,13 @@ This toolkit answers three questions without deleting anything:
 2. **What changed recently?** — an elevated NTFS USN Journal daemon records file creates, renames, and deletes from logon to shutdown.
 3. **What is the current state of my project files?** — `facts_index.py` joins USN events back to full paths via NTFS File IDs (FRN), producing a sub-megabyte JSONL index and a ≤200-token state digest.
 
-> Safety first: every command is read-only by default. `cleanup_admin.ps1` is the only destructive script and requires Administrator + typing `YES`; it is excluded from normal workflows. For the "do not touch" rules see [docs/do-not-touch.md](docs/do-not-touch.md).
+> Scans never delete source files; they write reports and indexes. Log rotation and cold archiving do modify the toolkit’s own files. `cleanup_admin.ps1` is the only destructive script and requires Administrator + typing `YES`; it is excluded from normal workflows. For the "do not touch" rules see [docs/do-not-touch.md](docs/do-not-touch.md).
 
 ## Requirements
 
 - Windows 10/11 on NTFS
 - Python 3.10+ (`python -I` is used throughout)
-- PowerShell 5.1+ (for the scheduled-task installer)
+- PowerShell 5.1+ (for the scheduled-task installer); `redline` also needs Bash on PATH (for example, Git Bash).
 - Administrator only for `fsutil usn readJournal` (the daemon runs elevated; normal commands do not)
 
 ## Quick start
@@ -78,7 +78,7 @@ Measured on a real machine (2026-12-21): **3,763 files → 0.85 MB facts**, stat
 | Command | What it does | Destructive? |
 |---|---|---|
 | `diskctl.py water` | Disk headroom + RAM/pagefile snapshot | No |
-| `diskctl.py scan <root> [depth]` | Directory size tree → JSON | No |
+| `diskctl.py scan <root> [depth] [out.json]` | Full size totals; display up to the requested directory depth → JSON | No |
 | `diskctl.py cache <root> [topN]` | Cache-class directories → JSON | No |
 | `diskctl.py usn` | Query the daemon's daily JSONL | No |
 | `diskctl.py usn-roll` | NTFS-compress daily logs; move >7-day files to archive | No |
@@ -91,8 +91,6 @@ Measured on a real machine (2026-12-21): **3,763 files → 0.85 MB facts**, stat
 | `diskctl.py gate <dir>` | Runtime-directory disposal gates | No |
 | `diskctl.py exclusive --delete ...` | Pre-delete sha256 exclusive-byte audit | No |
 | `diskctl.py admin` | Recycle-bin / WinSxS cleanup | **YES** |
-
-## SQLite index and directory-level diff
 
 ## SQLite index and directory-level diff
 
@@ -111,8 +109,9 @@ python -I scripts/diskctl.py usn --date 2026-12-29 --db --limit 20
 report - the ledger that USN (file names only) and `redline_audit` (recent big files) do not provide:
 
 ```powershell
-python -I scripts/diskctl.py scan C:/Users/<you> baseline.json
-# ... later ...
+python -I scripts/diskctl.py scan "$env:USERPROFILE" 2 baseline.json
+# ... later, after the workload ...
+python -I scripts/diskctl.py scan "$env:USERPROFILE" 2 current.json
 python -I scripts/diskctl.py snap-diff baseline.json current.json --top 20
 ```
 
@@ -146,7 +145,7 @@ This is the "ledger as a compiler" idea: file facts are derived from the filesys
 
 - **Pre-existing logs are not backfilled**: events recorded before `frn` was added (2026-12-21 in the original deployment) cannot be resolved to full paths.
 - **Deleted-file tombstones need one prior snapshot**: `facts_index.py` builds its FRN map from the *current* file tree; a deleted file can only be resolved if the previous `facts.jsonl` already recorded its FRN. The first run after a deletion cannot reconstruct the path.
-- **USN journal capacity**: a default C: journal is ~32 MB (about one day of heavy churn). Resize it to 256 MB so a multi-day shutdown does not roll the journal: `fsutil usn deletejournal /D C:` (wait until `queryjournal` reports error 1179 - deletion is asynchronous), then `fsutil usn createjournal C: m=268435456 a=33554432`. Never call createjournal immediately after deletejournal (error 1178).
+- **USN journal capacity**: heavy churn can exceed retention. Inspect current settings with `fsutil usn queryjournal C:` and consult your Windows administrator before changing them. Do not delete an active journal as a routine setup step: doing so discards retained history and can disrupt other consumers.
 - **Query lag vs index**: `--db` queries the SQLite index, refreshed by `usn_index.py --update` (daily at 03:00, or run manually). Plain queries read the JSONL directly and are always current.
 - **snap-diff is directory-level**: it compares per-child size maps of two `scan_dir.py` snapshots; it does not enumerate individual files.
 - **Facts index is a snapshot**: re-run it after changes; it is deterministic and cheap (sub-megabyte).

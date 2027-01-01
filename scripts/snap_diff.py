@@ -18,7 +18,7 @@ am = {c['name']: c['bytes'] for c in y.get('children', [])}
 rows = []
 for name in set(bm) | set(am):
     rows.append((name, am.get(name, 0) - bm.get(name, 0)))
-rows.sort(key=lambda r: -abs(r[1]))
+rows.sort(key=lambda r: (-abs(r[1]), r[0]))
 top = int(sys.argv[sys.argv.index('--top') + 1]) if '--top' in sys.argv else 20
 print('before=%s total=%.2fGB' % (a, x.get('total_bytes', 0) / 2**30))
 print('after =%s total=%.2fGB' % (b, y.get('total_bytes', 0) / 2**30))

@@ -83,13 +83,21 @@ def main():
         root = rest[0]
         depth = rest[1] if len(rest) > 1 else '2'
         out = rest[2] if len(rest) > 2 else os.path.join(DISKCTL_HOME, 'scan.json')
+        if len(rest) < 3:
+            os.makedirs(DISKCTL_HOME, exist_ok=True)
         return run_py('scan_dir.py', [root, out, depth])
+    if cmd == 'snap-diff':
+        if len(rest) < 2:
+            sys.exit('usage: diskctl.py snap-diff <before.json> <after.json> [--top N]')
+        return run_py('snap_diff.py', rest)
     if cmd == 'cache':
         if not rest:
             sys.exit('usage: diskctl.py cache <root> [topN] [out.json]')
         root = rest[0]
         topn = rest[1] if len(rest) > 1 else '60'
         out = rest[2] if len(rest) > 2 else os.path.join(DISKCTL_HOME, 'cache.json')
+        if len(rest) < 3:
+            os.makedirs(DISKCTL_HOME, exist_ok=True)
         return run_py('find_cache_dirs.py', [root, out, topn])
     if cmd == 'usn':
         return run_py('usn_query.py', rest)
