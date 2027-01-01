@@ -113,12 +113,32 @@ def main():
 
     a = snap('before.json', 10.0, 2.0)
     b = snap('after.json', 11.5, 2.0)
-    o = run(['snap_diff.py', a, b], env)
+    o = run(['diskctl.py', 'snap-diff', a, b, '--top', '1'], env)
     print(o.strip())
     if '+1.50GB' not in o or 'AppData' not in o:
         print('EXPECTED +1.50GB on AppData')
         raise SystemExit(1)
 
+    # Exercise the public entry point from an entirely fresh DISKCTL_HOME.
+    tree = os.path.join(base, 'sample')
+    deep = os.path.join(tree, 'app', 'pkg')
+    os.makedirs(deep)
+    with open(os.path.join(deep, 'input.txt'), 'wb') as f:
+        f.write(b'1234')
+    fresh = dict(env, DISKCTL_HOME=os.path.join(base, 'new-state'))
+    for depth in (0, 1, 2):
+        run(['diskctl.py', 'scan', tree, str(depth)], fresh)
+        with open(os.path.join(fresh['DISKCTL_HOME'], 'scan.json'), encoding='utf-8') as f:
+            data = json.load(f)
+        assert data['total_bytes'] == 4 and data['files'] == 1
+        assert (len(data['children']) == 1) == (depth >= 1)
+        if depth >= 1:
+            assert data['children'][0]['name'] == 'app'
+            assert (data['children'][0].get('children', []) != []) == (depth == 2)
+        if depth == 2:
+            assert data['children'][0]['children'][0]['name'] == 'pkg'
+    run(['diskctl.py', 'scan', os.path.join(base, 'absent')], fresh, expect=1)
+    print('dispatcher, fresh state and scan depths 0/1/2 OK')
     shutil.rmtree(base, ignore_errors=True)
     print('SMOKE OK')
 
